@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Java SkillBuilder 3D — P1 プロトタイプ</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0b1020;
+    font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif; color:#e8ecf8; }
+  #c3d { position:fixed; inset:0; display:block; }
+  .overlay { position:fixed; inset:0; z-index:10; display:flex; align-items:center; justify-content:center; }
+  .hidden { display:none !important; }
+
+  /* ---------- タイトル ---------- */
+  #title { background:radial-gradient(ellipse at 50% 35%, #1a2750 0%, #0b1020 70%); flex-direction:column; }
+  #title h1 { font-size:min(7vw,52px); letter-spacing:.06em;
+    background:linear-gradient(90deg,#7ab8ff,#9d7aff,#ff8a65); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #title .sub { margin:10px 0 36px; color:#9fb0d8; font-size:15px; }
+  .btn { cursor:pointer; border:1px solid #3b4f8a; background:#16224a; color:#e8ecf8;
+    padding:13px 34px; border-radius:10px; font-size:16px; margin:6px; transition:.15s; }
+  .btn:hover { background:#22356f; transform:translateY(-1px); }
+  .btn.primary { background:linear-gradient(90deg,#2b54c9,#6c3fd1); border:none; font-weight:bold; }
+  .btn.small { padding:8px 18px; font-size:13px; }
+  #title .help { margin-top:34px; color:#8b9cc7; font-size:13px; line-height:1.9; text-align:center; }
+  kbd { background:#222e58; border:1px solid #44569a; border-radius:5px; padding:1px 7px; font-size:12px; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; z-index:5; pointer-events:none; }
+  #hudTop { position:absolute; top:14px; left:14px; right:14px; display:flex; gap:12px; align-items:center; }
+  .chip { background:rgba(10,16,38,.78); border:1px solid #2c3c72; border-radius:10px; padding:8px 14px; font-size:13px; backdrop-filter:blur(4px); }
+  #xpwrap { flex:1; max-width:340px; }
+  #xpbar { height:8px; background:#1a2547; border-radius:5px; overflow:hidden; margin-top:5px; }
+  #xpfill { height:100%; width:0%; background:linear-gradient(90deg,#46c2ff,#9d7aff); transition:width .4s; }
+  #crosshair { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,.85); box-shadow:0 0 6px #9ecbff; }
+  #prompt { position:absolute; bottom:18%; width:100%; text-align:center; font-size:15px; text-shadow:0 1px 4px #000; }
+  #prompt span { background:rgba(10,16,38,.8); border:1px solid #3b4f8a; border-radius:9px; padding:9px 18px; }
+  #toast { position:absolute; top:70px; width:100%; text-align:center; pointer-events:none; }
+  #toast div { display:inline-block; background:rgba(20,32,70,.92); border:1px solid #46c2ff66;
+    border-radius:9px; padding:9px 20px; font-size:14px; opacity:0; transition:opacity .3s; }
+
+  /* ---------- 解説パネル / クイズ ---------- */
+  .panel { background:#101a3a; border:1px solid #34488c; border-radius:14px; width:min(680px,92vw);
+    max-height:86vh; overflow:auto; padding:26px 30px; box-shadow:0 18px 60px #000a; }
+  .panel h2 { font-size:20px; color:#9ecbff; margin-bottom:4px; }
+  .panel .ref { color:#7d8fc0; font-size:12px; margin-bottom:14px; }
+  .panel p { line-height:1.85; font-size:14.5px; margin-bottom:12px; }
+  .panel pre { background:#0a0f24; border:1px solid #243463; border-radius:9px; padding:14px;
+    font-size:13px; line-height:1.6; overflow-x:auto; margin:0 0 14px; font-family:Consolas,Menlo,monospace; }
+  .kw { color:#7ab8ff; } .cm { color:#6f9f6f; } .st { color:#ffb38a; } .cl { color:#ffd97a; }
+  .panel .actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+  .qchoice { display:block; width:100%; text-align:left; margin:7px 0; padding:12px 16px; border-radius:9px;
+    border:1px solid #34488c; background:#16224a; color:#e8ecf8; cursor:pointer; font-size:14px; line-height:1.5; }
+  .qchoice:hover { background:#1d2c5e; }
+  .qchoice.correct { border-color:#3fd68f; background:#10381f; }
+  .qchoice.wrong { border-color:#ff6b6b; background:#3a1620; }
+  #quizMeta { color:#8b9cc7; font-size:13px; margin-bottom:10px; }
+  .fb { margin-top:10px; padding:12px 14px; border-radius:9px; font-size:13.5px; line-height:1.7; }
+  .fb.ok { background:#10381f; border:1px solid #3fd68f55; }
+  .fb.ng { background:#3a1620; border:1px solid #ff6b6b55; }
+
+  /* ---------- モバイル ---------- */
+  #mctl { position:fixed; inset:0; z-index:6; pointer-events:none; display:none; }
+  #stick { position:absolute; left:26px; bottom:30px; width:120px; height:120px; border-radius:50%;
+    border:2px solid #44569a88; background:#10183555; pointer-events:auto; }
+  #knob { position:absolute; left:38px; top:38px; width:44px; height:44px; border-radius:50%; background:#46c2ffaa; }
+  #btnE { position:absolute; right:30px; bottom:48px; width:72px; height:72px; border-radius:50%; pointer-events:auto;
+    background:#2b54c9cc; border:none; color:#fff; font-size:15px; font-weight:bold; }
+  @media (pointer:coarse) { #mctl{display:block;} #hudTop{font-size:11px;} }
+</style>
+</head>
+<body>
+<canvas id="c3d"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="hudTop">
+    <div class="chip" id="hudWorld">ロビー</div>
+    <div class="chip" id="xpwrap">Lv.<span id="hudLv">1</span>　<span id="hudXp">0</span> XP
+      <div id="xpbar"><div id="xpfill"></div></div>
+    </div>
+    <div class="chip" id="hudBadge">🏅 0</div>
+  </div>
+  <div id="crosshair"></div>
+  <div id="prompt" class="hidden"><span id="promptText"></span></div>
+  <div id="toast"><div id="toastBox"></div></div>
+</div>
+
+<!-- モバイル操作 -->
+<div id="mctl"><div id="stick"><div id="knob"></div></div><button id="btnE">調べる</button></div>
+
+<!-- タイトル -->
+<div id="title" class="overlay">
+  <h1>SkillBuilder 3D</h1>
+  <div class="sub">知識のライブラリーダンジョン — Javaの概念を歩いて学ぶ（P1.5 プロトタイプ）</div>
+  <div>
+    <button class="btn primary" id="btnStart">はじめる</button>
+    <button class="btn" id="btnContinue">続きから</button>
+  </div>
+  <div class="help">
+    <kbd>W A S D</kbd> / <kbd>矢印キー</kbd> 移動　·　<kbd>マウス</kbd> 視点（クリックで操作開始）<br>
+    <kbd>E</kbd> 調べる / 実演　·　<kbd>Esc</kbd> マウス解放　·　スマホは左下スティック + 「調べる」<br><br>
+    ロビー → Java書庫 → 階層5「オブジェクト指向の間」が今回の探索範囲です<br>
+    （AWS SSA・応用情報の書庫、他の階層は今後増築）
+  </div>
+</div>
+
+<!-- 解説パネル -->
+<div id="info" class="overlay hidden"><div class="panel">
+  <h2 id="infoTitle"></h2><div class="ref" id="infoRef"></div>
+  <div id="infoBody"></div>
+  <div class="actions">
+    <button class="btn small" id="btnDemo">▶ 実演を見る</button>
+    <button class="btn small primary" id="btnClose">閉じる (E)</button>
+  </div>
+</div></div>
+
+<!-- クイズ -->
+<div id="quiz" class="overlay hidden"><div class="panel">
+  <h2>🚪 クイズゲート — 階層5 オブジェクト指向</h2>
+  <div id="quizMeta"></div>
+  <div id="quizBody"></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+   Java SkillBuilder 3D — P1 プロトタイプ
+   ハブ + 「オブジェクト指向」ワールド
+   ===================================================================== */
+
+/* ---------- セーブ ---------- */
+const SAVE_KEY = "jsb3d-save-v1";
+let save = { xp:0, cleared:[], seen:[], badges:[] };
+function loadSave(){ try{ const s=localStorage.getItem(SAVE_KEY); if(s) save=Object.assign(save,JSON.parse(s)); }catch(e){} }
+function writeSave(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
+function levelOf(xp){ return Math.floor(xp/100)+1; }
+function addXp(n, msg){
+  const before = levelOf(save.xp);
+  save.xp += n; writeSave(); refreshHud();
+  toast((msg?msg+"　":"") + "+" + n + " XP");
+  if(levelOf(save.xp) > before) setTimeout(()=>toast("⬆ レベルアップ！ Lv." + levelOf(save.xp)), 1200);
+}
+function refreshHud(){
+  document.getElementById("hudLv").textContent = levelOf(save.xp);
+  document.getElementById("hudXp").textContent = save.xp;
+  document.getElementById("xpfill").style.width = (save.xp%100) + "%";
+  document.getElementById("hudBadge").textContent = "🏅 " + save.badges.length;
+}
+let toastTimer=null;
+function toast(t){
+  const b=document.getElementById("toastBox"); b.textContent=t; b.style.opacity=1;
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>b.style.opacity=0, 2600);
+}
+
+/* ---------- three.js 基盤 ---------- */
+const canvas = document.getElementById("c3d");
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14101c);
+scene.fog = new THREE.Fog(0x14101c, 26, 90);
+const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, .1, 200);
+function onResize(){ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); }
+addEventListener("resize", onResize); onResize();
+
+scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x131a33, .95));
+const sun = new THREE.DirectionalLight(0xffffff, .7); sun.position.set(18,30,12); scene.add(sun);
+
+/* 星空 */
+(function(){
+  const g=new THREE.BufferGeometry(), n=420, pos=new Float32Array(n*3);
+  for(let i=0;i<n;i++){ const r=120, th=Math.random()*Math.PI*2, ph=Math.acos(Math.random()*0.9);
+    pos[i*3]=r*Math.sin(ph)*Math.cos(th); pos[i*3+1]=r*Math.cos(ph)+5; pos[i*3+2]=r*Math.sin(ph)*Math.sin(th); }
+  g.setAttribute("position", new THREE.BufferAttribute(pos,3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({color:0x8fb6ff,size:.5,sizeAttenuation:true})));
+})();
+
+/* ---------- 共通ヘルパー ---------- */
+const MAT = {};
+function mat(color, opt){ const k=color+JSON.stringify(opt||{}); if(!MAT[k]) MAT[k]=new THREE.MeshStandardMaterial(Object.assign({color},opt)); return MAT[k]; }
+function box(w,h,d,color,opt){ return new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat(color,opt)); }
+function cyl(rt,rb,h,color,seg,opt){ return new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg||24), mat(color,opt)); }
+
+/* 日本語テキストスプライト（canvasテクスチャ） */
+function textSprite(text, opt={}){
+  const fs=opt.fs||42, pad=22, lines=String(text).split("\n");
+  const cv=document.createElement("canvas"), ctx=cv.getContext("2d");
+  ctx.font="bold "+fs+"px 'Hiragino Kaku Gothic ProN','Yu Gothic UI',sans-serif";
+  const w=Math.max(...lines.map(l=>ctx.measureText(l).width))+pad*2, h=fs*1.35*lines.length+pad*2;
+  cv.width=w; cv.height=h;
+  if(opt.bg!==false){ ctx.fillStyle=opt.bg||"rgba(10,16,38,.85)"; r(ctx,0,0,w,h,18); ctx.fill();
+    ctx.strokeStyle=opt.border||"#3b4f8a"; ctx.lineWidth=3; r(ctx,2,2,w-4,h-4,16); ctx.stroke(); }
+  ctx.font="bold "+fs+"px 'Hiragino Kaku Gothic ProN','Yu Gothic UI',sans-serif";
+  ctx.fillStyle=opt.color||"#e8ecf8"; ctx.textBaseline="top";
+  lines.forEach((l,i)=>ctx.fillText(l, pad, pad+i*fs*1.35));
+  const tex=new THREE.CanvasTexture(cv); tex.minFilter=THREE.LinearFilter;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:opt.depthTest!==false}));
+  const s=opt.scale||1; sp.scale.set(w/120*s, h/120*s, 1);
+  return sp;
+  function r(c,x,y,w2,h2,rad){ c.beginPath(); c.moveTo(x+rad,y); c.arcTo(x+w2,y,x+w2,y+h2,rad); c.arcTo(x+w2,y+h2,x,y+h2,rad); c.arcTo(x,y+h2,x,y,rad); c.arcTo(x,y,x+w2,y,rad); c.closePath(); }
+}
+
+/* ---------- 入力 ---------- */
+const key={};
+addEventListener("keydown",e=>{ key[e.code]=true; if(e.code==="KeyE") onInteractKey(); });
+addEventListener("keyup",e=>key[e.code]=false);
+let yaw=0, pitch=0, locked=false;
+canvas.addEventListener("click",()=>{ if(uiOpen()) return; canvas.requestPointerLock&&canvas.requestPointerLock(); });
+document.addEventListener("pointerlockchange",()=>{ locked = document.pointerLockElement===canvas; });
+addEventListener("mousemove",e=>{ if(!locked) return;
+  yaw -= e.movementX*.0023; pitch -= e.movementY*.0023; pitch=Math.max(-1.25,Math.min(1.25,pitch)); });
+
+/* スマホ: スティック + ドラッグ視点 */
+const stickState={dx:0,dy:0};
+(function(){
+  const stick=document.getElementById("stick"), knob=document.getElementById("knob");
+  let sid=null;
+  stick.addEventListener("touchstart",e=>{ sid=e.changedTouches[0].identifier; },{passive:true});
+  stick.addEventListener("touchmove",e=>{ for(const t of e.changedTouches){ if(t.identifier!==sid) continue;
+    const rc=stick.getBoundingClientRect(); let dx=t.clientX-(rc.left+60), dy=t.clientY-(rc.top+60);
+    const len=Math.hypot(dx,dy)||1, m=Math.min(len,40);
+    dx=dx/len*m; dy=dy/len*m; knob.style.left=(38+dx)+"px"; knob.style.top=(38+dy)+"px";
+    stickState.dx=dx/40; stickState.dy=dy/40; } e.preventDefault(); },{passive:false});
+  const end=()=>{ sid=null; stickState.dx=stickState.dy=0; knob.style.left="38px"; knob.style.top="38px"; };
+  stick.addEventListener("touchend",end); stick.addEventListener("touchcancel",end);
+  let lt=null;
+  addEventListener("touchstart",e=>{ const t=e.touches[0]; if(t.clientX>innerWidth*.45) lt={x:t.clientX,y:t.clientY}; },{passive:true});
+  addEventListener("touchmove",e=>{ if(!lt) return; const t=e.touches[0];
+    yaw-=(t.clientX-lt.x)*.005; pitch-=(t.clientY-lt.y)*.005; pitch=Math.max(-1.25,Math.min(1.25,pitch)); lt={x:t.clientX,y:t.clientY}; },{passive:true});
+  addEventListener("touchend",()=>lt=null);
+  document.getElementById("btnE").addEventListener("click",onInteractKey);
+})();
+
+/* ---------- プレイヤー ---------- */
+const player = { pos:new THREE.Vector3(0,0,8), speed:5.2, area:"hub" };
+function movePlayer(dt){
+  let fx=0, fz=0;                       // fz<0: 前進, fx>0: 右
+  if(key.KeyW||key.ArrowUp) fz-=1; if(key.KeyS||key.ArrowDown) fz+=1;
+  if(key.KeyA||key.ArrowLeft) fx-=1; if(key.KeyD||key.ArrowRight) fx+=1;
+  fx+=stickState.dx; fz+=stickState.dy;
+  const l=Math.hypot(fx,fz); if(l>1){fx/=l;fz/=l;}
+  if(l>0.01){
+    const s=player.speed*dt;
+    const fwdx=-Math.sin(yaw), fwdz=-Math.cos(yaw);   // カメラ前方
+    const rgtx= Math.cos(yaw), rgtz=-Math.sin(yaw);   // カメラ右
+    player.pos.x += (fwdx*-fz + rgtx*fx)*s;
+    player.pos.z += (fwdz*-fz + rgtz*fx)*s;
+  }
+  const b = AREAS[player.area].bounds;
+  if(b.type==="circle"){
+    const d = Math.hypot(player.pos.x, player.pos.z);
+    if(d>b.r){ player.pos.x*=b.r/d; player.pos.z*=b.r/d; }
+  } else {
+    player.pos.x=Math.max(-b.hx,Math.min(b.hx,player.pos.x));
+    player.pos.z=Math.max(-b.hz,Math.min(b.hz,player.pos.z));
+  }
+  camera.position.set(player.pos.x, 1.6, player.pos.z);
+  camera.rotation.set(0,0,0); camera.rotateY(yaw); camera.rotateX(pitch);
+}
+
+/* =====================================================================
+   エリア管理(階層構造): lobby → javahub(階層ホール) → oopl5(階層5の部屋)
+   ===================================================================== */
+const AREAS = {
+  lobby:  { group:new THREE.Group(), bounds:{type:"circle", r:20},       label:"ロビー — 知識のライブラリーダンジョン", spawn:[0,14], interact:[] },
+  javahub:{ group:new THREE.Group(), bounds:{type:"rect", hx:10, hz:24}, label:"Java SkillBuilder書庫 ＞ 階層ホール",   spawn:[0,21], interact:[] },
+  oopl5:  { group:new THREE.Group(), bounds:{type:"circle", r:30},       label:"Java書庫 ＞ 階層5 オブジェクト指向の間", spawn:[0,24], interact:[] }
+};
+for(const k in AREAS) scene.add(AREAS[k].group);
+function enterArea(name){
+  for(const k in AREAS) AREAS[k].group.visible = (k===name);
+  player.area = name;
+  player.pos.set(AREAS[name].spawn[0], 0, AREAS[name].spawn[1]);
+  yaw = 0; pitch = 0;   // -Z方向(奥側)を向いて開始
+  document.getElementById("hudWorld").textContent = AREAS[name].label;
+  toast(AREAS[name].label + " に入りました");
+}
+
+/* ---------- ダンジョン装飾ヘルパー ---------- */
+const flames=[];
+function torch(area, x, z){
+  const g=new THREE.Group(); g.position.set(x,0,z);
+  const pole=cyl(.09,.14,2.3,0x3a3145); pole.position.y=1.15; g.add(pole);
+  const bowl=cyl(.24,.13,.26,0x4a3424); bowl.position.y=2.36; g.add(bowl);
+  const flame=new THREE.Mesh(new THREE.ConeGeometry(.19,.55,8), mat(0xffa64d,{emissive:0xff7b2d,emissiveIntensity:1.5}));
+  flame.position.y=2.75; g.add(flame); flames.push(flame);
+  const li=new THREE.PointLight(0xff9a3c,.85,13); li.position.y=2.8; g.add(li);
+  AREAS[area].group.add(g); return g;
+}
+function bookshelf(area, x, z, ry, w){
+  w=w||2.6;
+  const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry||0;
+  const fr=box(w,2.5,.45,0x4a3424); fr.position.y=1.25; g.add(fr);
+  const cols=[0x8c4f3f,0x3f6e8c,0x6e8c3f,0x8c7a3f,0x5e4a8c,0x8c3f6e];
+  for(let r=0;r<3;r++) for(let i=0;i<6;i++){
+    if((r*7+i*3)%9===0) continue;            // 歯抜けで本棚らしく(決定的)
+    const bh=.48+((r*5+i*3)%4)*.05;
+    const bk=box(w/6*.7, bh, .3, cols[(r*6+i)%6]);
+    bk.position.set(-w/2+w/6*(i+.5), .5+r*.78+bh/2, .12); g.add(bk);
+  }
+  AREAS[area].group.add(g); return g;
+}
+function circleWall(area, r, h, color){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,30,1,true),
+    new THREE.MeshStandardMaterial({color, side:THREE.BackSide, roughness:.95}));
+  m.position.y=h/2; AREAS[area].group.add(m);
+}
+function rectWalls(area, hx, hz, h, color){
+  const g=AREAS[area].group;
+  [[0,-hz-1.5,hx*2+3,1],[0,hz+1.5,hx*2+3,1],[-hx-1.5,0,1,hz*2+3],[hx+1.5,0,1,hz*2+3]].forEach(w=>{
+    const m=box(w[2],h,w[3],color,{roughness:.95}); m.position.set(w[0],h/2,w[1]); g.add(m);
+  });
+}
+
+/* 床 */
+function makeGround(area, color, ringColor){
+  const a=AREAS[area], b=a.bounds;
+  if(b.type==="circle"){
+    const g=cyl(b.r+1.5, b.r+1.5, .4, color); g.position.y=-.2; a.group.add(g);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(b.r,.16,8,72), mat(ringColor,{emissive:ringColor,emissiveIntensity:.45}));
+    ring.rotation.x=Math.PI/2; ring.position.y=.05; a.group.add(ring);
+  } else {
+    const g=box(b.hx*2+3,.4,b.hz*2+3,color); g.position.y=-.2; a.group.add(g);
+    const line=box(b.hx*2,.06,.2,ringColor,{emissive:ringColor,emissiveIntensity:.45});
+    for(const z of [-b.hz,b.hz]){ const l=line.clone(); l.position.set(0,.03,z); a.group.add(l); }
+  }
+  const grid=new THREE.GridHelper((b.r||Math.max(b.hx,b.hz))*2+3, (b.r||Math.max(b.hx,b.hz))+1, 0x3a3145, 0x251f2e);
+  grid.position.y=.01; a.group.add(grid);
+}
+makeGround("lobby",  0x2b2633, 0xd9a05b);
+makeGround("javahub",0x262030, 0x6c3fd1);
+makeGround("oopl5",  0x262030, 0x9d7aff);
+circleWall("lobby", 21.5, 7.5, 0x352e3f);
+rectWalls("javahub", 10, 24, 6, 0x352e3f);
+circleWall("oopl5", 31.5, 7, 0x352e3f);
+
+/* インタラクト登録 */
+function addInteract(area, mesh, label, fn, dist){
+  AREAS[area].interact.push({mesh, label, fn, dist:dist||3.6});
+}
+
+/* =====================================================================
+   ロビー: 知識ブロック(書庫)の選択ホール
+   ===================================================================== */
+loadSave();   // 扉のクリア表示等のため、空間構築前にセーブを読む
+const BLOCKS = [
+  { id:"java", t:"Java SkillBuilder", sub:"Java基礎 全11階層（構想）", open:true,  color:0x6c3fd1, pos:[0,-18],     enter:()=>enterArea("javahub") },
+  { id:"aws",  t:"AWS SSA",           sub:"準備中 (P6)",       open:false, color:0xcc7a29, pos:[-13.4,-12.6] },
+  { id:"ap",   t:"応用情報技術者",     sub:"準備中 (P6)",       open:false, color:0x2e8c5e, pos:[13.4,-12.6] }
+];
+(function buildLobby(){
+  const g=AREAS.lobby.group;
+  /* 看板・受付 */
+  const wel=textSprite("📚 知識のライブラリーダンジョン\n書庫を選んで E で入場", {scale:1.4, color:"#ffd97a"});
+  wel.position.set(0,5.4,-7); g.add(wel);
+  const desk=box(3.4,1.1,1.4,0x4a3424); desk.position.set(0,.55,-1); g.add(desk);
+  const deskLab=textSprite("受付\n深い階層ほど高度な知識が眠っています",{scale:.6,color:"#d9c9a8"});
+  deskLab.position.set(0,2.1,-1); g.add(deskLab);
+  /* 柱と松明 */
+  for(let i=0;i<8;i++){
+    const th=Math.PI*2*i/8 + Math.PI/8;
+    const p=cyl(.5,.62,7.2,0x3a3145,10); p.position.set(Math.cos(th)*18.5, 3.6, Math.sin(th)*18.5); g.add(p);
+  }
+  [[-8,8],[8,8],[-15,-2],[15,-2],[0,5]].forEach(t=>torch("lobby",t[0],t[1]));
+  /* 壁沿いの本棚(南側) */
+  for(let i=0;i<5;i++){
+    const th=Math.PI*( .25 + .5*i/4 );          // 南半分
+    const x=Math.cos(th)*19.5, z=Math.sin(th)*19.5;
+    bookshelf("lobby", x, z, -th+Math.PI/2 + Math.PI);
+  }
+  /* 書庫ゲート */
+  BLOCKS.forEach(bk=>{
+    const gate=new THREE.Group(); gate.position.set(bk.pos[0],0,bk.pos[1]); gate.lookAt(0,0,0);
+    const cFrame=bk.open?0x46c2ff:0x4a4456;
+    const p1=box(.7,4.6,.7,cFrame), p2=box(.7,4.6,.7,cFrame);
+    p1.position.set(-2,2.3,0); p2.position.set(2,2.3,0);
+    const arch=new THREE.Mesh(new THREE.TorusGeometry(2,.34,8,16,Math.PI), mat(bk.color,bk.open?{emissive:bk.color,emissiveIntensity:.5}:{}));
+    arch.position.y=4.6;
+    gate.add(p1,p2,arch);
+    const door=new THREE.Mesh(new THREE.PlaneGeometry(3.6,4.4),
+      mat(bk.color,{transparent:true,opacity:bk.open?.45:.2,emissive:bk.color,emissiveIntensity:bk.open?.8:.15,side:THREE.DoubleSide}));
+    door.position.y=2.3; gate.add(door);
+    const lab=textSprite((bk.open?"📖 ":"🔒 ")+bk.t+"\n"+bk.sub, {scale:.95, color:bk.open?"#ffd97a":"#8d839e"});
+    lab.position.y=6.3; gate.add(lab);
+    g.add(gate);
+    addInteract("lobby", gate, bk.open ? bk.t+" 書庫に入る" : bk.t+" 書庫（準備中）",
+      ()=>{ if(bk.open) bk.enter(); else toast("🔒 "+bk.t+" 書庫は準備中です(P6で追加予定)"); }, 4.6);
+  });
+})();
+
+/* =====================================================================
+   Java書庫: 階層ホール(章=階層の扉が並ぶ)
+   ===================================================================== */
+const FLOORS = [
+  {id:"oopl1", t:"第1章 Java入門"},          {id:"oopl2", t:"第2章 プログラム作成とJVM"},
+  {id:"oopl3", t:"第3章 基本制御構造"},       {id:"oopl5", t:"第5章 オブジェクト指向", open:true},
+  {id:"oopl6", t:"第6章 スレッド"},           {id:"oopl7", t:"第7章 パッケージ"},
+  {id:"plang", t:"第A章 さまざまな言語"},     {id:"sv1",   t:"第I章 Servletの作成"},
+  {id:"sv2",   t:"第II章 GETとPOST"},        {id:"sv3",   t:"第III章 セッション"},
+  {id:"kotlin",t:"第K章 Kotlin"}
+];
+(function buildJavaHub(){
+  const g=AREAS.javahub.group;
+  const wel=textSprite("Java SkillBuilder 書庫\n階層の扉に近づいて E で入室", {scale:1.15, color:"#c9b6ff"});
+  wel.position.set(0,5,12); wel.material.rotation=0; g.add(wel);
+  const deepSign=textSprite("⬇ ここから先、さらに深い階層へ…(P2で増築)",{scale:.8,color:"#8d839e"});
+  deepSign.position.set(0,3,-23); g.add(deepSign);
+  /* 松明 */
+  for(let z=16; z>=-20; z-=9){ torch("javahub",-9,z); torch("javahub",9,z); }
+  bookshelf("javahub",-6,22.5,0); bookshelf("javahub",6,22.5,0);
+  /* 階層の扉(左右交互) */
+  FLOORS.forEach((f,i)=>{
+    const left = i%2===0;
+    const x = left?-9.6:9.6, z = 15 - Math.floor(i/2)*6.2;
+    const door=new THREE.Group(); door.position.set(x,0,z);
+    door.rotation.y = left? Math.PI/2 : -Math.PI/2;     // 通路側を向く
+    const cleared = save.cleared.includes(f.id);
+    const cF = f.open?0x6c3fd1:0x3a3145;
+    const fr=box(3.2,4,.5,cF, f.open?{emissive:0x6c3fd1,emissiveIntensity:.45}:{}); fr.position.y=2; door.add(fr);
+    const pl=new THREE.Mesh(new THREE.PlaneGeometry(2.4,3.4),
+      mat(f.open?0x9d7aff:0x2a2435,{transparent:true,opacity:f.open?.5:.6,emissive:f.open?0x9d7aff:0x000000,emissiveIntensity:f.open?.7:0,side:THREE.DoubleSide}));
+    pl.position.set(0,1.9,.3); door.add(pl);
+    const lab=textSprite("階層"+(i+1)+(cleared?" ✅":f.open?"":" 🔒")+"\n"+f.t, {scale:.72, color:f.open?"#ffd97a":"#8d839e"});
+    lab.position.y=4.9; door.add(lab);
+    g.add(door);
+    addInteract("javahub", door, f.open ? "階層"+(i+1)+" "+f.t+" に入る" : "階層"+(i+1)+"（未開放）",
+      ()=>{ if(f.open) enterArea("oopl5"); else toast("🔒 階層"+(i+1)+" は未開放です(P2で実装予定)"); }, 3.6);
+  });
+  /* ロビーへ戻る */
+  const back=new THREE.Group(); back.position.set(0,0,23); g.add(back);
+  const bDisc=cyl(1.5,1.5,.2,0xd9a05b,{emissive:0xd9a05b,emissiveIntensity:.5}); bDisc.position.y=.1; back.add(bDisc);
+  const bLab=textSprite("⬅ ロビーへ戻る",{scale:.75,color:"#ffd97a"}); bLab.position.y=2.1; back.add(bLab);
+  addInteract("javahub", back, "ロビーへ戻る", ()=>enterArea("lobby"), 3);
+})();
+
+/* =====================================================================
+   第5章ワールド「クラス設計の街」
+   ゾーン: ①クラス工房 ②継承タワー ③動的束縛シアター ④カプセル化金庫 ⑤クイズゲート
+   ===================================================================== */
+const W5 = AREAS.oopl5.group;
+function zoneSign(text,x,z,color){ const s=textSprite(text,{scale:1.1,color:color||"#9ecbff"}); s.position.set(x,4.2,z); W5.add(s); }
+/* 部屋の雰囲気: 入口看板・松明・壁際の本棚 */
+(function(){
+  const t=textSprite("階層5 オブジェクト指向の間\n4つの装置を巡り、奥のクイズゲートへ",{scale:1.1,color:"#c9b6ff"});
+  t.position.set(0,5,16); W5.add(t);
+  [[-8,12],[8,12],[-22,-4],[22,-4],[-7,-22],[7,-22]].forEach(p=>torch("oopl5",p[0],p[1]));
+  for(let i=0;i<6;i++){
+    const th=Math.PI*2*i/6 + Math.PI/6;
+    const x=Math.cos(th)*28.5, z=Math.sin(th)*28.5;
+    bookshelf("oopl5", x, z, -th+Math.PI/2+Math.PI, 3);
+  }
+})();
+
+/* --- ① クラス工房 (5.1-5.3): 設計図 → new → インスタンス --- */
+const factory=new THREE.Group(); factory.position.set(-16,0,2); W5.add(factory);
+zoneSign("① クラス工房\nクラス = 設計図", -16, 6.5);
+const bp=box(3,.25,2.2,0x1b2750); bp.position.y=1.05; factory.add(bp);
+const bpStand=cyl(.4,.6,1,0x27314f); bpStand.position.y=.5; factory.add(bpStand);
+const bpLab=textSprite("class Point { int x; int y; }\n　＋ move() / print()",{scale:.7,color:"#7ab8ff"});
+bpLab.position.set(0,2.2,0); factory.add(bpLab);
+const spawned=[];   // 生成済みインスタンス
+addInteract("oopl5", factory, "設計図(Pointクラス)を調べる", ()=>openInfo("class"), 4);
+
+/* --- ② 継承タワー (5.4): Object → Point → ColorPoint --- */
+const tower=new THREE.Group(); tower.position.set(16,0,0); W5.add(tower);
+zoneSign("② 継承タワー\nextends で差分だけ書く", 16, 5);
+const floors=[
+  {h:1.2, w:6, c:0x27314f, t:"Object（暗黙のスーパークラス）"},
+  {h:1.2, w:4.6, c:0x2b54c9, t:"Point — x, y, move(), print()"},
+  {h:1.2, w:3.4, c:0x6c3fd1, t:"ColorPoint extends Point — ＋color, print()上書き"}
+];
+let fy=0;
+floors.forEach(f=>{ const m=box(f.w,f.h,f.w,f.c,{emissive:f.c,emissiveIntensity:.25}); m.position.y=fy+f.h/2; tower.add(m);
+  const l=textSprite(f.t,{scale:.62}); l.position.set(0, fy+f.h/2, f.w/2+1.6); tower.add(l); fy+=f.h+.45; });
+addInteract("oopl5", tower, "継承タワーを調べる", ()=>openInfo("extends"), 5.5);
+
+/* --- ③ 動的束縛シアター (5.5): testMove に3体を通す --- */
+const theater=new THREE.Group(); theater.position.set(0,0,-18); W5.add(theater);
+zoneSign("③ 動的束縛シアター\n同じ呼出し・違う振舞い", 0, -12.5, "#ffd97a");
+const stage=box(14,.3,5,0x1b2750); stage.position.y=.15; theater.add(stage);
+const machine=box(2.2,2.6,2.2,0x2b54c9,{emissive:0x2b54c9,emissiveIntensity:.5}); machine.position.set(4.5,1.3,0); theater.add(machine);
+const mLab=textSprite("testMove(Point p)\n→ p.print()",{scale:.7,color:"#7ab8ff"}); mLab.position.set(4.5,3.3,0); theater.add(mLab);
+const actors=[];
+[["p : Point",0xb0bcd8,-5.5],["cp : ColorPoint",0x3fd68f,-3.4],["dp : DeepPoint",0xff8a65,-1.3]].forEach((a,i)=>{
+  const s=new THREE.Mesh(new THREE.SphereGeometry(.55,18,14), mat(a[1],{emissive:a[1],emissiveIntensity:.35}));
+  s.position.set(a[2],.85,0); theater.add(s);
+  const l=textSprite(a[0],{scale:.55}); l.position.set(a[2],2,0); theater.add(l);
+  actors.push({mesh:s, label:l, home:a[2], out:["(11, 12)","(13, 14) ※緑色","((((( 15, 16 )))))"][i]});
+});
+addInteract("oopl5", theater, "動的束縛シアターを調べる", ()=>openInfo("dynbind"), 6);
+
+/* --- ④ カプセル化金庫 (5.7): private + setter --- */
+const vault=new THREE.Group(); vault.position.set(-14,0,-14); W5.add(vault);
+zoneSign("④ カプセル化金庫\nprivate で守る", -14, -9.5, "#3fd68f");
+const safe=box(2.6,2.6,2.6,0x27314f,{metalness:.6,roughness:.3}); safe.position.y=1.3; vault.add(safe);
+const core=new THREE.Mesh(new THREE.SphereGeometry(.5,16,12), mat(0xffd97a,{emissive:0xffd97a,emissiveIntensity:.8})); core.position.y=1.3; vault.add(core);
+const vLab=textSprite("private String color;\nsetColor() / getColor()",{scale:.62,color:"#3fd68f"});
+vLab.position.set(0,3.4,0); vault.add(vLab);
+addInteract("oopl5", vault, "カプセル化金庫を調べる", ()=>openInfo("encap"), 4.5);
+
+/* --- ⑤ クイズゲート + ハブへの帰還 --- */
+const qgate=new THREE.Group(); qgate.position.set(0,0,-27); W5.add(qgate);
+const qp1=box(.6,4.4,.6,0xffd97a,{emissive:0xffd97a,emissiveIntensity:.4}), qp2=qp1.clone();
+qp1.position.set(-1.6,2.2,0); qp2.position.set(1.6,2.2,0); qgate.add(qp1,qp2);
+const qtop=box(3.8,.6,.7,0x6c3fd1,{emissive:0x6c3fd1,emissiveIntensity:.6}); qtop.position.y=4.6; qgate.add(qtop);
+const qLab=textSprite("🚪 クイズゲート\n5問中4問正解でクリア",{scale:.95,color:"#ffd97a"}); qLab.position.y=6; qgate.add(qLab);
+addInteract("oopl5", qgate, "クイズに挑戦する", startQuiz, 4.5);
+
+const back5=new THREE.Group(); back5.position.set(0,0,27); W5.add(back5);
+const bDisc5=cyl(1.6,1.6,.2,0xd9a05b,{emissive:0xd9a05b,emissiveIntensity:.5}); bDisc5.position.y=.1; back5.add(bDisc5);
+const bLab5=textSprite("⬅ 階層ホールへ戻る",{scale:.8,color:"#ffd97a"}); bLab5.position.y=2.2; back5.add(bLab5);
+addInteract("oopl5", back5, "階層ホールへ戻る", ()=>enterArea("javahub"), 3);
+
+/* =====================================================================
+   解説コンテンツ（自作要約）
+   ===================================================================== */
+const INFO = {
+class: { t:"クラス = 設計図、インスタンス = 実体", ref:"学習テーマ: クラスとインスタンス",
+ body:`<p><b>クラス</b>は、複数のデータ(フィールド)と操作(メソッド)をひとまとめにした<b>設計図</b>。<span class="kw">new</span> でこの設計図から<b>インスタンス</b>(実体)が生成される。インスタンスごとにフィールドは<b>別々の領域</b>に割り当てられる。</p>
+<pre><span class="kw">public class</span> <span class="cl">Point</span> {
+  <span class="kw">public int</span> x, y;            <span class="cm">// フィールド</span>
+  <span class="kw">public void</span> move(<span class="kw">int</span> dx, <span class="kw">int</span> dy){ x+=dx; y+=dy; }
+  <span class="kw">public void</span> print(){ System.out.printf(<span class="st">"(%d, %d)"</span>, x, y); }
+  <span class="kw">public</span> <span class="cl">Point</span>(<span class="kw">int</span> x0, <span class="kw">int</span> y0){ x=x0; y=y0; }  <span class="cm">// コンストラクター</span>
+}</pre>
+<p>実演では <span class="kw">new</span> Point(...) を押すたびに新しいインスタンスが生成され、それぞれが独立した x, y を持つことを確認できる。</p>`,
+ demo: demoSpawn },
+extends: { t:"継承 — 差分だけを書く", ref:"学習テーマ: 継承",
+ body:`<p><span class="kw">extends</span> でスーパークラスを指定すると、追加フィールドと変更メソッドの<b>差分だけ</b>を書けばよい。Javaで指定できるスーパークラスは<b>1つだけ</b>(多重継承不可)。extendsを省略すると暗黙に <span class="cl">Object</span> を継承する。</p>
+<pre><span class="kw">public class</span> <span class="cl">ColorPoint</span> <span class="kw">extends</span> <span class="cl">Point</span> {
+  <span class="kw">public</span> String color;                  <span class="cm">// 追加フィールド</span>
+  <span class="kw">public</span> <span class="cl">ColorPoint</span>(<span class="kw">int</span> x, <span class="kw">int</span> y, String c){
+    <span class="kw">super</span>(x, y);                        <span class="cm">// 親のコンストラクター呼出し(最初の文)</span>
+    color = c;
+  }
+  <span class="kw">@Override public void</span> print(){ ... } <span class="cm">// 上書き(オーバーライド)</span>
+}</pre>
+<p>タワーは上の階ほどサブクラス。上の階は下の階の機能をすべて使える。GUIづくりでJPanelを継承するだけで多機能だったのはこの仕組みのおかげ。</p>`,
+ demo: demoTower },
+dynbind: { t:"動的束縛 — 実行時に決まるメソッド", ref:"学習テーマ: 動的束縛",
+ body:`<p>3体とも <span class="cl">Point</span> 型の引数として <b>testMove(p)</b> に渡されるが、<b>p.print()</b> で実際に動くのは<b>オブジェクト生成時のクラスのprint</b>。変数の型(字面)ではなく、実行時に参照しているオブジェクトの型で決まる——これが<b>動的束縛</b>。</p>
+<pre><span class="kw">public static void</span> testMove(<span class="cl">Point</span> p){ p.move(10,10); p.print(); }
+testMove(<span class="kw">new</span> <span class="cl">Point</span>(1,2));            <span class="cm">// → (11, 12)</span>
+testMove(<span class="kw">new</span> <span class="cl">ColorPoint</span>(3,4,<span class="st">"green"</span>)); <span class="cm">// → 緑色の (13, 14)</span>
+testMove(<span class="kw">new</span> <span class="cl">DeepPoint</span>(5,6,5));        <span class="cm">// → ((((( 15, 16 )))))</span></pre>
+<p>Javaのメソッドはすべて仮想関数(C++はvirtual指定が必要)。これにより moveAndPrint のような共通コードがどのサブクラスでも正しく動き、<b>再利用性</b>が高まる(ポリモルフィズム)。</p>`,
+ demo: demoBind },
+encap: { t:"カプセル化 — private で不正な値を防ぐ", ref:"学習テーマ: カプセル化",
+ body:`<p>フィールドを <span class="kw">private</span> にして直接代入を禁止し、<b>setColor()</b> 経由でのみ変更を許す。setColorは有効な色名("red"等8色)かを <b>equals</b> でチェックする(Stringの内容比較は <b>==</b> ではなく <b>equals</b>)。</p>
+<pre><span class="kw">private</span> String color;                 <span class="cm">// 外から直接見えない</span>
+<span class="kw">public void</span> setColor(String c){
+  <span class="kw">for</span> (String s : cs)
+    <span class="kw">if</span> (c.equals(s)) { color = c; <span class="kw">return</span>; }
+  <span class="cm">// 無効な色なら何もしない</span>
+}</pre>
+<p>実演: 金庫に「"red"」と「"NoSuchColor"」を投げ込むと、有効な値だけが受理される。</p>`,
+ demo: demoVault }
+};
+
+/* ---------- 実演アニメーション ---------- */
+const anims=[];   // {update(t,dt) → false で終了}
+function demoSpawn(){
+  closeInfo();
+  if(spawned.length>=4){ spawned.forEach(o=>factory.remove(o)); spawned.length=0; }
+  const i=spawned.length;
+  const inst=new THREE.Group();
+  const b=box(1.1,1.1,1.1, [0x46c2ff,0x3fd68f,0xff8a65,0xffd97a][i%4], {emissive:0x224477,emissiveIntensity:.4});
+  b.position.y=.55; inst.add(b);
+  const x=1+Math.floor(Math.random()*9), y=1+Math.floor(Math.random()*9);
+  const l=textSprite("p"+i+" = new Point("+x+", "+y+")\nx="+x+"  y="+y,{scale:.55}); l.position.y=2; inst.add(l);
+  inst.position.set(-1.5+i*2.1, 0, 3.2); inst.scale.set(.01,.01,.01);
+  factory.add(inst); spawned.push(inst);
+  const t0=performance.now();
+  anims.push({update(){ const k=Math.min(1,(performance.now()-t0)/500); inst.scale.set(k,k,k); return k<1; }});
+  addXp(15,"インスタンス生成！別々のx,yを持つ");
+}
+function demoTower(){
+  closeInfo();
+  const t0=performance.now();
+  anims.push({update(){ const e=(performance.now()-t0)/1000;
+    tower.children.forEach((m,i)=>{ if(m.isMesh) m.position.x=Math.sin(e*3-i)*.12*Math.max(0,1-e/2.5); });
+    if(e>2.5){ tower.children.forEach(m=>{ if(m.isMesh) m.position.x=0; }); return false; } return true; }});
+  addXp(10,"継承タワー起動");
+}
+function demoBind(){
+  closeInfo();
+  let idx=0;
+  function run(a){
+    const t0=performance.now(), sx=a.mesh.position.x;
+    anims.push({update(){
+      const e=(performance.now()-t0)/1000;
+      if(e<1.2){ a.mesh.position.x=sx+(4.5-sx)*(e/1.2); a.label.position.x=a.mesh.position.x; return true; }
+      if(e<1.5) return true;
+      if(!a.said){ a.said=true;
+        const bub=textSprite("p.print() → "+a.out,{scale:.7,color:["#e8ecf8","#3fd68f","#ff8a65"][idx-1]||"#e8ecf8",border:"#ffd97a"});
+        bub.position.set(4.5,3.9+ (idx-1)*1.1,0); theater.add(bub); a.bub=bub; }
+      if(e<3.2) return true;
+      a.mesh.position.x=a.home; a.label.position.x=a.home; a.said=false;
+      if(idx<actors.length){ run(actors[idx++]); } else { setTimeout(()=>{ actors.forEach(x=>{ if(x.bub) theater.remove(x.bub); x.bub=null; }); },2600); }
+      return false; }});
+  }
+  idx=1; run(actors[0]);
+  addXp(20,"動的束縛を実演！それぞれのprintが動く");
+}
+function demoVault(){
+  closeInfo();
+  const tries=[["\"red\"",true],["\"NoSuchColor\"",false]];
+  tries.forEach((tr,i)=>{
+    const ball=new THREE.Mesh(new THREE.SphereGeometry(.32,14,10), mat(tr[1]?0x3fd68f:0xff6b6b,{emissive:tr[1]?0x3fd68f:0xff6b6b,emissiveIntensity:.5}));
+    ball.position.set(-3+i*6, .8, 3.5); vault.add(ball);
+    const lab=textSprite("setColor("+tr[0]+")",{scale:.5}); lab.position.set(ball.position.x,1.8,3.5); vault.add(lab);
+    const t0=performance.now()+i*1600;
+    anims.push({update(){
+      const e=(performance.now()-t0)/1000; if(e<0) return true;
+      if(e<1){ ball.position.z=3.5-3.5*e; ball.position.x=(-3+i*6)*(1-e); lab.position.z=ball.position.z; lab.position.x=ball.position.x; return true; }
+      if(tr[1]){ ball.position.set(0,1.3,0); ball.scale.setScalar(Math.max(.01,1-(e-1)*1.5)); if(e>1.7){ vault.remove(ball); vault.remove(lab); core.material=mat(0xff5555,{emissive:0xff5555,emissiveIntensity:.8}); core.material.needsUpdate=true; toast("color = \"red\" が設定された"); return false; } }
+      else { ball.position.z=(e-1)*4; ball.position.y=.8+Math.sin((e-1)*6)*.4; lab.position.z=ball.position.z;
+        if(e>2){ vault.remove(ball); vault.remove(lab); toast("無効な色 → 受理されない(何も起こらない)"); return false; } }
+      return true; }});
+  });
+  addXp(15,"カプセル化を実演");
+}
+
+/* =====================================================================
+   クイズ（自作の理解確認）
+   ===================================================================== */
+const QUIZ = [
+ { q:"Point p = new Point(), q = new Point(); p.x=1; p.y=2; q.x=9; q.y=8; と代入して両方printすると? (Q5.2.1)",
+   c:["(1, 2) と (9, 8) — インスタンスごとに別領域","(9, 8) と (9, 8) — フィールドは共有される","コンパイルエラーになる"],
+   a:0, fb:"インスタンスごとにフィールドは別々の領域に割り当てられる。" },
+ { q:"Point p = new Point(10, 20); p.move(1, -1); p.print(); の出力は? (Q5.3.1)",
+   c:["(11, 19)","(10, 20)","(9, 21)"],
+   a:0, fb:"move(1,-1) で x=10+1, y=20-1 → (11, 19)。" },
+ { q:"Point型の変数に ColorPoint のインスタンスを入れて p.print() すると、どのprintが動く? (Q5.5.1)",
+   c:["ColorPoint の print — 実行時のオブジェクトの型で決まる(動的束縛)","Point の print — 変数の型で決まる","実行時エラーになる"],
+   a:0, fb:"Javaのメソッドはすべて仮想関数。生成時のクラスのprintが起動する(動的束縛)。" },
+ { q:"多重定義(オーバーロード)が解決されるのはいつ? bar(Point p) と bar(ColorPoint p) があり、Point型変数(中身はColorPoint)を渡すと? (Q5.6.2)",
+   c:["コンパイル時に解決 → bar(Point) が呼ばれる","実行時に解決 → bar(ColorPoint) が呼ばれる","曖昧なのでコンパイルエラー"],
+   a:0, fb:"オーバーロードは静的(コンパイル時)に変数の型で決まる。動的束縛が起こるのは「.」の前のオブジェクトだけ。" },
+ { q:"Stringの内容が等しいか判定する正しい方法は? (§5.7)",
+   c:["equals メソッド — == は同一オブジェクト判定","== 演算子 — equals はアドレス比較","compareLength メソッド"],
+   a:0, fb:"== は物理的に同じオブジェクトかを見る。内容比較は equals。" }
+];
+const PASS = 4;
+let qIdx=0, qScore=0;
+function startQuiz(){
+  if(document.pointerLockElement) document.exitPointerLock();
+  qIdx=0; qScore=0;
+  document.getElementById("quiz").classList.remove("hidden");
+  showQ();
+}
+function showQ(){
+  const meta=document.getElementById("quizMeta"), body=document.getElementById("quizBody");
+  if(qIdx>=QUIZ.length){ finishQuiz(); return; }
+  meta.textContent = "問 " + (qIdx+1) + " / " + QUIZ.length + "　(合格: " + PASS + "問正解)　正解数: " + qScore;
+  const q=QUIZ[qIdx];
+  body.innerHTML = "<p style='line-height:1.8'><b>"+q.q+"</b></p>";
+  const order=[...q.c.keys()].sort(()=>Math.random()-.5);
+  order.forEach(ci=>{
+    const b=document.createElement("button"); b.className="qchoice"; b.textContent=q.c[ci];
+    b.onclick=()=>{
+      [...body.querySelectorAll(".qchoice")].forEach(x=>x.disabled=true);
+      const ok = ci===q.a;
+      b.classList.add(ok?"correct":"wrong");
+      if(ok){ qScore++; addXp(10,"正解！"); }
+      const fb=document.createElement("div"); fb.className="fb "+(ok?"ok":"ng");
+      fb.innerHTML=(ok?"⭕ 正解！ ":"❌ 不正解。 ")+q.fb+(ok?"":"<br>👉 ワールド内の該当オブジェクトで復習しよう");
+      const nx=document.createElement("button"); nx.className="btn small primary"; nx.style.marginTop="12px";
+      nx.textContent = qIdx+1>=QUIZ.length ? "結果を見る" : "次の問題へ";
+      nx.onclick=()=>{ qIdx++; showQ(); };
+      body.appendChild(fb); body.appendChild(nx);
+    };
+    body.appendChild(b);
+  });
+}
+function finishQuiz(){
+  const body=document.getElementById("quizBody"), meta=document.getElementById("quizMeta");
+  meta.textContent="";
+  const pass = qScore>=PASS;
+  if(pass && !save.cleared.includes("oopl5")){
+    save.cleared.push("oopl5");
+    if(!save.badges.includes("oopl5")) save.badges.push("oopl5");
+    writeSave(); addXp(50,"章クリアボーナス");
+  }
+  body.innerHTML = "<p style='font-size:22px;text-align:center;margin:18px 0'>"+
+    (pass?"🎉 合格！ 階層5クリア！":"💪 もう一歩！ "+qScore+"/"+QUIZ.length+" 問正解")+"</p>"+
+    "<p style='text-align:center;color:#9fb0d8'>"+(pass?"さらに深い階層はP2で増築予定（プロトタイプはここまで）":"部屋の装置を巡って復習してから再挑戦しよう")+"</p>";
+  const back=document.createElement("button"); back.className="btn primary"; back.style.cssText="display:block;margin:14px auto 0";
+  back.textContent="部屋に戻る"; back.onclick=()=>{ document.getElementById("quiz").classList.add("hidden"); refreshHud(); };
+  body.appendChild(back);
+}
+
+/* =====================================================================
+   UI: 解説パネル / プロンプト / インタラクト
+   ===================================================================== */
+let infoKey=null;
+function uiOpen(){ return !document.getElementById("info").classList.contains("hidden")
+  || !document.getElementById("quiz").classList.contains("hidden")
+  || !document.getElementById("title").classList.contains("hidden"); }
+function openInfo(k){
+  infoKey=k;
+  if(document.pointerLockElement) document.exitPointerLock();
+  const d=INFO[k];
+  document.getElementById("infoTitle").textContent=d.t;
+  document.getElementById("infoRef").textContent=d.ref;
+  document.getElementById("infoBody").innerHTML=d.body;
+  document.getElementById("btnDemo").style.display = d.demo ? "" : "none";
+  document.getElementById("info").classList.remove("hidden");
+  if(!save.seen.includes(k)){ save.seen.push(k); writeSave(); addXp(10,"新しい知識を発見"); }
+}
+function closeInfo(){ document.getElementById("info").classList.add("hidden"); }
+document.getElementById("btnClose").onclick=closeInfo;
+document.getElementById("btnDemo").onclick=()=>{ const d=INFO[infoKey]; if(d&&d.demo) d.demo(); };
+
+let nearTarget=null;
+function checkNear(){
+  nearTarget=null;
+  const list=AREAS[player.area].interact;
+  let best=1e9;
+  const pv=new THREE.Vector3();
+  for(const it of list){
+    it.mesh.getWorldPosition(pv);
+    const d=Math.hypot(pv.x-player.pos.x, pv.z-player.pos.z);
+    if(d<it.dist && d<best){ best=d; nearTarget=it; }
+  }
+  const pr=document.getElementById("prompt");
+  if(nearTarget && !uiOpen()){
+    document.getElementById("promptText").innerHTML="<b>[E]</b> "+nearTarget.label;
+    pr.classList.remove("hidden");
+  } else pr.classList.add("hidden");
+}
+function onInteractKey(){
+  if(!document.getElementById("info").classList.contains("hidden")){ closeInfo(); return; }
+  if(uiOpen()) return;
+  if(nearTarget) nearTarget.fn();
+}
+
+/* =====================================================================
+   タイトル / メインループ
+   ===================================================================== */
+loadSave();
+document.getElementById("btnContinue").style.display = save.xp>0 ? "" : "none";
+function beginGame(reset){
+  if(reset){ save={xp:0,cleared:[],seen:[],badges:[]}; writeSave(); }
+  document.getElementById("title").classList.add("hidden");
+  document.getElementById("hud").classList.remove("hidden");
+  refreshHud(); enterArea("lobby");
+  toast("正面の光る書庫(Java SkillBuilder)に入れます");
+}
+document.getElementById("btnStart").onclick=()=>beginGame(true);
+document.getElementById("btnContinue").onclick=()=>beginGame(false);
+
+let last=performance.now();
+function loop(){
+  requestAnimationFrame(loop);
+  const now=performance.now(), dt=Math.min(.05,(now-last)/1000); last=now;
+  if(!uiOpen()) movePlayer(dt);
+  for(let i=anims.length-1;i>=0;i--){ if(!anims[i].update()) anims.splice(i,1); }
+  flames.forEach((f,i)=>{ f.scale.y=1+Math.sin(now*.012+i*1.7)*.18; f.scale.x=f.scale.z=1+Math.sin(now*.017+i)*.08; });
+  checkNear();
+  renderer.render(scene,camera);
+}
+enterArea("lobby");         // 背景として描画しておく
+document.getElementById("hud").classList.add("hidden");
+loop();
+</script>
+</body>
+</html>

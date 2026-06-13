@@ -1,0 +1,6 @@
+.DS_Store
+*.pdf
+資料/
+node_modules/
+dist/
+build/
